@@ -2,11 +2,11 @@
 <title>Hit the Number</title><link rel="stylesheet" href="assets/style.css"></head><body>
 <div class="wrap"><h1>Hit the Number</h1><div class="sub" id="who">Earnings management and its detection</div><div class="phase" id="phase"></div><div id="note"></div><div id="app"></div>
 <p class="small">Real listed Indian firms from Prowess (CMIE), FY2023 to FY2025. The company is hidden until the results. The profit target is a classroom device, not a company statement. The levers are a teaching model, not a record of what any firm did.</p></div>
-<script src="assets/engine.js"></script>
+<script src="assets/engine.js"></script><script src="assets/config.js"></script>
 <script>
 var qs = new URLSearchParams(location.search), LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
 if (qs.get('api')) LS.set('hn_api', qs.get('api'));
-var API = LS.get('hn_api'), TOKEN = LS.get('hn_token'), V = null, last = '', draft = {}, flash = null, ST = null, VT = -1, mPhase = '', HON = false, AUD = null, aPhase = '';
+var API = qs.get('api') || (typeof HN_API !== 'undefined' && HN_API) || LS.get('hn_api'), TOKEN = LS.get('hn_token'), V = null, last = '', draft = {}, flash = null, ST = null, VT = -1, mPhase = '', HON = false, AUD = null, aPhase = '';
 var LABEL = { lobby: 'Lobby', measure: '1 Measure', manage: '2 Manage', audit: '3 Audit', results: 'Results' };
 var QTXT = { q1: 'Total accruals, scaled: (PAT - CFO) / assets at start of year. 4 decimals', q2: 'Normal accruals from the modified Jones model (coefficients in the table above). 4 decimals', q3: 'Discretionary accruals = total minus normal. 4 decimals',
   q4: 'Abnormal cash flow from operations (Roychowdhury CFO model). 4 decimals', q5: 'Abnormal change in discretionary expenditure (expenditure model). 4 decimals', q6: 'z-score of your discretionary accruals = DA / SD of industry residuals. 2 decimals',

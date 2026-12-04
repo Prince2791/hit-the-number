@@ -1,10 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hit the Number: Host</title><link rel="stylesheet" href="assets/style.css"></head><body>
 <div class="wrap wide"><h1>Hit the Number <span class="tag">Host</span></h1><div class="sub">Session 15: earnings management and measurement models</div><div class="phase" id="phase"></div><div id="note"></div><div id="app"></div></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="assets/config.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-var API = LS.get('hnh_api'), PIN = LS.get('hnh_pin'), H = null, last = '', flash = null, armed = null;
+var API = LS.get('hnh_api') || (typeof HN_API !== 'undefined' && HN_API) || null, PIN = LS.get('hnh_pin'), H = null, last = '', flash = null, armed = null;
 var LABEL = { lobby: 'Lobby', measure: '1 Measure', manage: '2 Manage', audit: '3 Audit', results: 'Results' };
 var TIME = { measure: '15 min', manage: '15 min', audit: '12 min', results: 'debrief' };
 var FLAGN = ['Accruals', 'Cash flow', 'Discretionary', 'Production'];
@@ -27,7 +27,9 @@ function poll(force) {
     .catch(function () { flash = { t: 'Cannot reach the server. Check the web app link.', c: 'err' }; render(); });
 }
 function cmd(req) { req.pin = PIN; armed = null; return api(req).then(function (r) { flash = r.ok ? null : { t: r.error, c: 'err' }; return poll(true); }); }
-function joinLink() { return location.href.replace(/host\.html.*$/, 'index.html') + '?api=' + encodeURIComponent(API); }
+function joinBase() { return location.href.replace(/host\.html.*$/, ''); }
+function joinLink() { return (typeof HN_API !== 'undefined' && HN_API && API === HN_API) ? joinBase() : joinBase() + 'index.html?api=' + encodeURIComponent(API); }
+function shortLink() { return joinBase().replace(/^https?:\/\//, '').replace(/\/$/, ''); }
 function render() {
   var app = $('app'), s = '';
   $('note').innerHTML = flash ? '<div class="msg ' + flash.c + '">' + esc(flash.t) + '</div>' : '';
@@ -38,7 +40,7 @@ function render() {
   s += '<div class="card"><div class="row">' + (next ? '<button id="next" class="' + (armed === 'next' ? 'warn' : '') + '">' + (armed === 'next' ? 'Click again to confirm' : 'Next: ' + LABEL[next]) + '</button>' : '<span><b>Game over.</b> The full record is in the game Google Sheet.</span>') +
     '<span class="sub">' + (TIME[H.phase] ? 'Suggested time: ' + TIME[H.phase] : 'Start when every team has joined. Industries are assigned at the start and differ by team.') + '</span><button id="reset" class="alt fix">' + (armed === 'reset' ? 'Click again: erases this game' : 'Reset') + '</button><button id="out" class="alt fix">Disconnect</button></div></div>';
   if (H.phase === 'lobby') {
-    s += '<div class="grid"><div class="card"><h2>Join</h2><div class="qr" id="qr"></div><p class="small" style="word-break:break-all">' + esc(joinLink()) + '</p></div><div class="card"><h2>' + H.teams.length + ' teams joined</h2><p class="sub">There are 12 industries with two or three firms each. Teams are seated in a random order, so the first 12 teams all get different industries.</p><table>';
+    s += '<div class="grid"><div class="card"><h2>Join</h2><p class="sub">Scan the code, or open the link.</p><div class="qr" id="qr"></div><p style="margin-top:12px"><a href="' + esc(joinLink()) + '" target="_blank" rel="noopener" style="font-size:1.25em;font-weight:600">' + esc(shortLink()) + '</a></p><div class="row"><button class="alt" id="copyjoin">Copy link</button></div></div><div class="card"><h2>' + H.teams.length + ' teams joined</h2><p class="sub">There are 12 industries with two or three firms each. Teams are seated in a random order, so the first 12 teams all get different industries.</p><table>';
     H.teams.forEach(function (t, i) { s += '<tr><td>' + (i + 1) + '</td><td>' + esc(t.name) + '</td><td><button class="alt fix" style="padding:4px 10px;font-size:13px" data-rm="' + t.id + '">Remove</button></td></tr>'; });
     s += '</table></div></div>';
   } else if (H.phase === 'results') {
@@ -58,6 +60,7 @@ function render() {
   $('reset').onclick = function () { if (armed === 'reset') cmd({ a: 'reset' }); else { armed = 'reset'; render(); } };
   $('out').onclick = function () { H = null; last = ''; render(); };
   Array.prototype.forEach.call(document.querySelectorAll('button[data-rm]'), function (b) { b.onclick = function () { cmd({ a: 'remove', id: b.getAttribute('data-rm') }); }; });
+  if ($('copyjoin')) $('copyjoin').onclick = function () { var b = this; try { navigator.clipboard.writeText(joinLink()).then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy link'; }, 1500); }); } catch (e) { prompt('Copy this link', joinLink()); } };
   if ($('qr')) { try { new QRCode($('qr'), { text: joinLink(), width: 220, height: 220 }); } catch (e) { $('qr').textContent = 'Share the link below.'; } }
 }
 setInterval(function () { if (H) poll(); }, 5000); poll(true);
