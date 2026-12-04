@@ -58,7 +58,7 @@ var HNE = (function () {
     x = d * DX; dpbt += x; dcash += x; dDX -= x; rev += 0.5 * x;                                                // L5 discretionary cuts
     r[S0] = S + dS; r[R0] = REC + dR; r[I0] = row[I0] + dI; if (row[DISX] !== null) r[DISX] = DX + dDX;
     r[PAT] = row[PAT] + (1 - TAX) * dpbt; r[CFO] = row[CFO] + dcash - TAX * dpbt;
-    return { row: r, dpbt: dpbt, dcash: dcash, rev: rev, prodAdd: c * b * S + V };
+    return { row: r, dpbt: dpbt, dcash: dcash, rev: rev, prodAdd: c * b * S + V, cogsAdd: c * (a + b) * S - F }; // cogsAdd: change in cost of goods sold (early and extra sales add cost; overproduction parks fixed cost in inventory)
   }
   function measures(row, M, prodTotal) {
     var f = feats(row), o = {}, b = M.mj.b;

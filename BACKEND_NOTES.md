@@ -1,18 +1,17 @@
 # Backend notes (Apps Script)
 
-The pages now show each team the **chance of an investigation** for every test (`HNE.detect(z)` in `assets/engine.js`): a logistic curve centred on the flag threshold, so z = 1.5 gives 50%. Scoring on the server is unchanged: points still come from the hard flags at |z| = 1.5.
+The files in `apps-script/` are the Apps Script project. `Data.gs` (licensed Prowess data) is **not** in this repo; keep your own copy in the Apps Script editor.
 
-To make the chance count in the score, add a draw in the Apps Script scoring step, once per team, when the host moves to Results:
+`apps-script/Engine.gs` must stay an exact copy of `assets/engine.js`.
 
-```js
-// after computing the plan outcome m (zda, zcfo, zdx, zprod) for a team
-var z = [m.zda, m.zcfo, m.zdx, m.zprod];
-var d = HNE.detect(z);                 // same engine file, copied into Apps Script
-var investigated = Math.random() < d.any;
-var penalty = investigated ? 20 : 0;   // larger than the 14 target points, so a risky plan can lose
-// store d.any, investigated and penalty in the Results sheet, subtract penalty from the total
-```
+## Updating a live deployment
+1. In the Apps Script editor, replace `Code.gs`, `Game.gs` and `Engine.gs` with the versions here. Leave `Data.gs` alone.
+2. Run `setup()` once, or just play: the new `Audits` tab is created the first time results are written.
+3. Deploy > Manage deployments > edit > New version. The /exec URL stays the same.
 
-Return `investigated` and `penalty` with the team's result so the Reveal card can show them.
-
-Optional "report the miss" choice: let a team skip all levers and accept a fixed market penalty (for example 8 points) instead of chasing the target.
+## Rules now in the backend
+- Phases: lobby > measure > manage > **audit** > results.
+- Any team that pulls a lever faces a draw: chance per test p = 1/(1+e^(-2(z-1.5))), combined 1-Π(1-p). If drawn, -20 points.
+- "Report the miss": no levers, 8 target points, no draw.
+- Audit round: each plan is audited by another team (seeded ring). 2 points per lever called right, 3 for the right overall call (13 max).
+- Maximum score: 72.
