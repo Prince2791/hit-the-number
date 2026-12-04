@@ -34,17 +34,19 @@ var HNE = (function () {
   function prodOf(r) { return cogsRatio(r) * r[S0] + (r[I0] - r[I1]); }
   function feats(r) {
     var a = r[A1], dx = (r[DISX] === null || r[DISX1] === null || r[DISX1] === undefined) ? null : (r[DISX] - r[DISX1]) / a;
-    return { mj: ((r[S0] - r[S1]) - (r[R0] - r[R1])) / a, ppe: r[PPE] / a, ta: (r[PAT] - r[CFO]) / a, s: r[S0] / a, ds: (r[S0] - r[S1]) / a, s1: r[S1] / a, ds1: (r[S1] - r[S2]) / a, cfo: r[CFO] / a, dx: dx };
+    return { inv: 1 / a, mj: ((r[S0] - r[S1]) - (r[R0] - r[R1])) / a, ppe: r[PPE] / a, ta: (r[PAT] - r[CFO]) / a, s: r[S0] / a, ds: (r[S0] - r[S1]) / a, s1: r[S1] / a, ds1: (r[S1] - r[S2]) / a, cfo: r[CFO] / a, dx: dx };
   }
-  function model(rows) { // every model: intercept plus the regressors, all scaled by opening assets
+  function model(rows, pub) { // every model: intercept plus the regressors, all scaled by opening assets. pub = the published versions, which add a 1/A term (the auditor's model)
     var F = rows.map(feats), all = F.map(function (_, i) { return i; }), one = function (idx) { return idx.map(function () { return 1; }); };
     var col = function (k, idx) { return (idx || all).map(function (i) { return F[i][k]; }); };
     var ok = []; F.forEach(function (f, i) { if (f.dx !== null) ok.push(i); });
+    var X = function (cs, idx) { return pub ? cs.concat([col('inv', idx)]) : cs; };
     return {
-      mj: fit([one(all), col('mj'), col('ppe')], col('ta'), 0.05),
-      cfo: fit([one(all), col('s'), col('ds')], col('cfo'), 0.05),
-      disx: fit([one(ok), col('ds1', ok), col('s1', ok)], col('dx', ok), 0.05),
-      prod: fit([one(all), col('s'), col('ds'), col('ds1')], rows.map(function (r) { return prodOf(r) / r[A1]; }), 0.05)
+      pub: !!pub,
+      mj: fit(X([one(all), col('mj'), col('ppe')]), col('ta'), 0.05),
+      cfo: fit(X([one(all), col('s'), col('ds')]), col('cfo'), 0.05),
+      disx: fit(X([one(ok), col('ds1', ok), col('s1', ok)], ok), col('dx', ok), 0.05),
+      prod: fit(X([one(all), col('s'), col('ds'), col('ds1')]), rows.map(function (r) { return prodOf(r) / r[A1]; }), 0.05)
     };
   }
   function apply(row, st) {
@@ -61,11 +63,11 @@ var HNE = (function () {
     return { row: r, dpbt: dpbt, dcash: dcash, rev: rev, prodAdd: c * b * S + V, cogsAdd: c * (a + b) * S - F }; // cogsAdd: change in cost of goods sold (early and extra sales add cost; overproduction parks fixed cost in inventory)
   }
   function measures(row, M, prodTotal) {
-    var f = feats(row), o = {}, b = M.mj.b;
-    o.ta = f.ta; o.nda = b[0] + b[1] * f.mj + b[2] * f.ppe; o.da = o.ta - o.nda;
-    b = M.cfo.b; o.acfo = f.cfo - (b[0] + b[1] * f.s + b[2] * f.ds);
-    b = M.disx.b; o.adx = f.dx - (b[0] + b[1] * f.ds1 + b[2] * f.s1);
-    b = M.prod.b; o.aprod = prodTotal / row[A1] - (b[0] + b[1] * f.s + b[2] * f.ds + b[3] * f.ds1);
+    var f = feats(row), o = {}, b = M.mj.b, sc = function (b, k) { return M.pub ? b[k] * f.inv : 0; }; // sc: the 1/A term in the published versions
+    o.ta = f.ta; o.nda = b[0] + b[1] * f.mj + b[2] * f.ppe + sc(b, 3); o.da = o.ta - o.nda;
+    b = M.cfo.b; o.acfo = f.cfo - (b[0] + b[1] * f.s + b[2] * f.ds + sc(b, 3));
+    b = M.disx.b; o.adx = f.dx - (b[0] + b[1] * f.ds1 + b[2] * f.s1 + sc(b, 3));
+    b = M.prod.b; o.aprod = prodTotal / row[A1] - (b[0] + b[1] * f.s + b[2] * f.ds + b[3] * f.ds1 + sc(b, 4));
     o.zda = o.da / M.mj.sd; o.zcfo = o.acfo / M.cfo.sd; o.zdx = o.adx / M.disx.sd; o.zprod = o.aprod / M.prod.sd;
     return o;
   }

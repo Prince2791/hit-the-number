@@ -14,4 +14,5 @@ The files in `apps-script/` are the Apps Script project. `Data.gs` (licensed Pro
 - Any team that pulls a lever faces a draw: chance per test p = 1/(1+e^(-2(z-1.5))), combined 1-Π(1-p). If drawn (an "auditor query"), -20 points.
 - "Report the miss": no levers, 8 target points, no draw.
 - Audit round: each plan is audited by another team (seeded ring). 2 points per lever called right, 3 for the right overall call (13 max).
+- The query draw uses the published models (with a 1/A term), refitted per industry; students see the classroom models only, and no z-scores while they plan.
 - Maximum score: 72.

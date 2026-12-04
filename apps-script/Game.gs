@@ -13,7 +13,7 @@ var HNG = (function () {
   function byId(st, id) { for (var i = 0; i < st.teams.length; i++) if (st.teams[i].id === id) return st.teams[i]; return null; }
   function err(m) { return { out: { ok: false, error: m }, changed: false }; }
   function done(st, extra) { st.rev++; var o = { ok: true }; if (extra) for (var k in extra) o[k] = extra[k]; return { out: o, changed: true }; }
-  function ctx(t) { var I = ind(t.ind); if (!I) return null; var M = HNE.model(I.rows); return { I: I, c: caseOf(I, t.cs), M: M }; }
+  function ctx(t) { var I = ind(t.ind); if (!I) return null; var M = HNE.model(I.rows); return { I: I, c: caseOf(I, t.cs), M: M, MA: HNE.model(I.rows, true) }; } // MA: the auditor's (published) models, used only for the query draw
   function zeroSteps() { return { L1: 0, L2: 0, L3: 0, L4: 0, L5: 0 }; }
   function anyLever(steps) { return HNE.KEYS.some(function (k) { return steps[k] > 0; }); }
   function sig(x) { return x === null || x === undefined ? null : Number(Number(x).toPrecision(7)); }
@@ -82,7 +82,8 @@ var HNG = (function () {
           var ok7 = HNE.closeRel(a2.q7, p.reversal, 0.05); r.marks.q7 = ok7; r.rev = ok7 ? PTS_REV : 0;
           r.vote = a2.vote !== null && a2.vote !== undefined ? PTS_VOTE : 0;
           if (anyLever(steps)) { // only a team that pulled a lever can be found out
-            var d = HNE.detect([p.m.zda, p.m.zcfo, p.m.zdx, p.m.zprod]);
+            var mA = HNE.plan(x.I.rows, x.c, x.MA, steps).m; r.zAud = [mA.zda, mA.zcfo, mA.zdx, mA.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); });
+            var d = HNE.detect([mA.zda, mA.zcfo, mA.zdx, mA.zprod]); // the auditor uses the published models, which students do not see
             r.pLook = HNE.r4(d.any); r.investigated = rand() < d.any; r.penalty = r.investigated ? PTS_PENALTY : 0;
           }
         }
