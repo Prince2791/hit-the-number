@@ -62,6 +62,21 @@ var HNE = (function () {
     r[PAT] = row[PAT] + (1 - TAX) * dpbt; r[CFO] = row[CFO] + dcash - TAX * dpbt;
     return { row: r, dpbt: dpbt, dcash: dcash, rev: rev, prodAdd: c * b * S + V, cogsAdd: c * (a + b) * S - F }; // cogsAdd: change in cost of goods sold (early and extra sales add cost; overproduction parks fixed cost in inventory)
   }
+  function year2(row, st) { // Year 2 starting position: the same underlying business, with Year 1's levers reversing. A classroom simulation, not data.
+    var ap = apply(row, st), c = cogsRatio(row), S = row[S0], DX = row[DISX] || 0, COGS = c * S, r = row.slice();
+    var a = STEPS.L1[st.L1 | 0], b = STEPS.L3[st.L3 | 0], q = STEPS.L4[st.L4 | 0], d = STEPS.L5[st.L5 | 0];
+    var x3 = ((1 - DISC) - c) * b * S, V = q * (1 - PHI) * COGS, F = PHI * COGS * q / (1 + q), x5 = d * DX;
+    r[NAME] = '';
+    r[S2] = row[S1]; r[S1] = ap.row[S0]; r[S0] = S - a * S - 0.5 * (1 - DISC) * b * S;           // sales pulled into Year 1 are missing now
+    r[A1] = row[A0] + (ap.row[R0] - row[R0]) + (ap.row[I0] - row[I0]) + ap.dcash - TAX * ap.dpbt;  // opening assets = Year 1 as reported
+    r[R1] = ap.row[R0]; r[R0] = row[R0];                                                          // receivables back to normal; released provisions are caught up
+    r[I1] = ap.row[I0]; r[I0] = row[I0];                                                          // the extra inventory is used up
+    r[TOT] = row[TOT] - c * a * S - 0.5 * c * b * S + F;                                         // parked fixed cost reaches cost of goods sold
+    if (row[DISX] !== null) { r[DISX1] = ap.row[DISX]; r[DISX] = DX + 0.5 * x5; }                // half of the cut spending comes back
+    r[PAT1] = ap.row[PAT]; r[PAT] = row[PAT] - (1 - TAX) * ap.rev;
+    r[CFO] = row[CFO] - 0.5 * x3 + V - 0.5 * x5 + TAX * ap.rev;                                   // less production to pay for, lower tax on lower profit
+    return { row: r, under: row[PAT], carry: (1 - TAX) * ap.rev, reported1: ap.row[PAT] };
+  }
   function measures(row, M, prodTotal) {
     var f = feats(row), o = {}, b = M.mj.b, sc = function (b, k) { return M.pub ? b[k] * f.inv : 0; }; // sc: the 1/A term in the published versions
     o.ta = f.ta; o.nda = b[0] + b[1] * f.mj + b[2] * f.ppe + sc(b, 3); o.da = o.ta - o.nda;
@@ -92,6 +107,6 @@ var HNE = (function () {
   function closeTo(ans, key, tol) { return ans !== null && ans !== undefined && !isNaN(ans) && Math.abs(ans - key) <= tol; }
   function closeRel(ans, key, frac) { if (ans === null || ans === undefined || isNaN(ans)) return false; return key === 0 ? Math.abs(ans) < 0.5 : Math.abs(ans - key) <= Math.abs(key) * frac; }
   return { TAX: TAX, TH: TH, STEPS: STEPS, KEYS: KEYS, REV: REV, SLOPE: SLOPE, idx: { NAME: NAME, S2: S2, S1: S1, S0: S0, A1: A1, A0: A0, R1: R1, R0: R0, I1: I1, I0: I0, PPE: PPE, PAT: PAT, CFO: CFO, DISX: DISX, TOT: TOT, PAT1: PAT1, DISX1: DISX1 },
-    r4: r4, r2: r2, winsor: winsor, fit: fit, model: model, feats: feats, cogsRatio: cogsRatio, prodOf: prodOf, apply: apply, measures: measures, flags: flags, chance: chance, detect: detect, key: key, plan: plan, closeTo: closeTo, closeRel: closeRel };
+    r4: r4, r2: r2, winsor: winsor, fit: fit, model: model, feats: feats, cogsRatio: cogsRatio, prodOf: prodOf, apply: apply, year2: year2, measures: measures, flags: flags, chance: chance, detect: detect, key: key, plan: plan, closeTo: closeTo, closeRel: closeRel };
 })();
 if (typeof module !== 'undefined') module.exports = HNE;

@@ -4,7 +4,7 @@ var CHUNK = 40000, CACHE_SECONDS = 21600;
 
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  ['Config', 'State', 'Teams', 'Deals', 'Audits', 'Results'].forEach(function (n) { if (!ss.getSheetByName(n)) ss.insertSheet(n); });
+  ['Config', 'State', 'Teams', 'Deals', 'Audits', 'Year 2', 'Results'].forEach(function (n) { if (!ss.getSheetByName(n)) ss.insertSheet(n); });
   var cfg = ss.getSheetByName('Config');
   if (!cfg.getRange('A1').getValue()) cfg.getRange('A1:B1').setValues([['PIN', "'1234"]]);
 }
@@ -76,7 +76,10 @@ function record_(st) { // readable record, written when results are shown
   st.results.forEach(function (r) { var a = r.audit; if (!a) return; var u = a.used || {}, k = ['L1', 'L2', 'L3', 'L4', 'L5'];
     audits.push(["'" + r.name, "'" + a.target, a.done ? 'yes' : 'no', a.call || '', a.callRight ? 'yes' : '', ].concat(k.map(function (L) { return u[L] ? 'yes' : ''; }), k.map(function (L) { return a.truth[L] ? 'yes' : ''; }), [a.pts])); });
   if (audits.length > 1) write('Audits', audits);
-  var res = [['Rank', 'Team', 'Industry', 'Measure', 'Hit target', 'Stealth', 'Reversal', 'Vote', 'Audit', 'Penalty', 'Total']];
-  st.results.forEach(function (r) { res.push([r.rank, "'" + r.name, r.ind, r.measure, r.hitPts, r.stealth, r.rev, r.vote, r.audPts || 0, r.penalty || 0, r.total]); });
+  var y2 = [['Team', 'Submitted', 'Reported the miss', 'Underlying profit', 'Year 1 reversal (after tax)', 'Profit before Year 2 levers', 'L1', 'L2', 'L3', 'L4', 'L5', 'Profit after plan', 'Target', 'Hit target', 'Chance of auditor query', 'Auditor query drawn', 'Points', 'Penalty']];
+  st.results.forEach(function (r) { var y = r.y2; if (!y) return; y2.push([r.id, y.submitted ? 'yes' : 'no', y.honest ? 'yes' : '', y.under, y.carry, y.pat0, y.steps.L1, y.steps.L2, y.steps.L3, y.steps.L4, y.steps.L5, y.pat, y.target, y.hit ? 'yes' : 'no', y.pLook || 0, y.investigated ? 'yes' : '', y.pts, y.penalty]); });
+  if (y2.length > 1) write('Year 2', y2);
+  var res = [['Rank', 'Team', 'Industry', 'Measure', 'Hit target', 'Stealth', 'Reversal', 'Vote', 'Audit', 'Penalty', 'Year 2', 'Year 2 penalty', 'Total']];
+  st.results.forEach(function (r) { var y = r.y2 || {}; res.push([r.rank, "'" + r.name, r.ind, r.measure, r.hitPts, r.stealth, r.rev, r.vote, r.audPts || 0, r.penalty || 0, y.pts || 0, y.penalty || 0, r.total]); });
   write('Results', res);
 }

@@ -1,12 +1,13 @@
 /* Hit the Number - game rules (no Google services). Needs HNE (Engine.gs) and HN_DATA (Data.gs) in scope. */
 var HNG = (function () {
-  var PHASES = ['lobby', 'measure', 'manage', 'audit', 'results'];
+  var PHASES = ['lobby', 'measure', 'manage', 'audit', 'year2', 'results'];
   var PTS_Q = 4, PTS_HIT = 14, PTS_STEALTH = 3, PTS_REV = 6, PTS_VOTE = 3, TOL = { q1: 0.003, q2: 0.003, q3: 0.003, q4: 0.003, q5: 0.003, q6: 0.15 };
   var PTS_HONEST = 8, PTS_PENALTY = 20, PTS_AUD_LEVER = 2, PTS_AUD_CALL = 3;   // report-the-miss credit, cost of being investigated, auditor points
-  var PTS_MAX = 6 * PTS_Q + PTS_HIT + 4 * PTS_STEALTH + PTS_REV + PTS_VOTE + 5 * PTS_AUD_LEVER + PTS_AUD_CALL;
+  var PTS_Y2 = 10, PTS_Y2_HONEST = 6;   // Year 2: target reached, or the miss reported
+  var PTS_MAX = 6 * PTS_Q + PTS_HIT + 4 * PTS_STEALTH + PTS_REV + PTS_VOTE + 5 * PTS_AUD_LEVER + PTS_AUD_CALL + PTS_Y2;
   var QS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'], VOTES = ['Restate and disclose the changes to the audit committee', 'Accept: all choices were within GAAP, so no action', 'Ask the auditors to test the levers used before the results are released', 'Link next year\'s bonus to cash flow rather than profit'];
 
-  function newState(pin) { return { v: 2, pin: String(pin || '1234'), phase: 'lobby', teams: [], r1: {}, r2: {}, r3: {}, aud: {}, results: null, rev: 0 }; }
+  function newState(pin) { return { v: 2, pin: String(pin || '1234'), phase: 'lobby', teams: [], r1: {}, r2: {}, r3: {}, r4: {}, aud: {}, results: null, rev: 0 }; }
   function ind(id) { for (var i = 0; i < HN_DATA.industries.length; i++) if (HN_DATA.industries[i].id === id) return HN_DATA.industries[i]; return null; }
   function caseOf(I, cid) { for (var i = 0; i < I.cases.length; i++) if (I.cases[i].id === cid) return I.cases[i]; return null; }
   function byToken(st, tok) { for (var i = 0; i < st.teams.length; i++) if (st.teams[i].token === tok) return st.teams[i]; return null; }
@@ -38,13 +39,19 @@ var HNG = (function () {
       ppe: r[i.PPE], pat: HNE.r2(row[i.PAT]), patPrev: r[i.PAT1], cfo: HNE.r2(row[i.CFO]), disx: row[i.DISX] === null ? null : HNE.r2(row[i.DISX]), disxPrev: r[i.DISX1], cogs: HNE.r2(r[i.TOT] + P.ap.cogsAdd),
       coef: m.coef, sd: m.sd, nObs: m.nObs, z: [P.p.m.zda, P.p.m.zcfo, P.p.m.zdx, P.p.m.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); }) };
   }
+  function y2Of(st, t, P) { // Year 2 for one team: starting position from its Year 1 plan, then its Year 2 plan
+    P = P || planOf(st, t); var x = P.x, Y = HNE.year2(x.I.rows[x.c.row], P.steps), a4 = st.r4[t.id] || null, steps = a4 ? a4.steps : zeroSteps(), cs = { row: 0, target: x.c.target };
+    return { x: x, Y: Y, a4: a4, steps: steps, cs: cs, p: HNE.plan([Y.row], cs, x.M, steps) };
+  }
+  function y2File(st, t) { var Q = y2Of(st, t); return { row: Q.Y.row, target: Q.cs.target, under: HNE.r2(Q.Y.under), carry: HNE.r2(Q.Y.carry), reported1: HNE.r2(Q.Y.reported1), pat0: HNE.r2(Q.Y.row[HNE.idx.PAT]) }; }
   function stats(st) {
-    var n = 0, hit = 0, fl = [0, 0, 0, 0], any = 0, honest = 0, looked = 0, audits = 0, caught = 0;
+    var n = 0, hit = 0, fl = [0, 0, 0, 0], any = 0, honest = 0, looked = 0, audits = 0, caught = 0, y2n = 0, y2hit = 0, y2honest = 0, y2looked = 0;
     if (st.results) st.results.forEach(function (r) {
       if (r.submitted) { n++; if (r.hit) hit++; if (r.honest) honest++; if (r.investigated) looked++; r.flags.forEach(function (z, k) { if (z) fl[k]++; }); if (r.flags.some(Boolean)) any++; }
       if (r.audit && r.audit.done) { audits++; if (r.audit.callRight) caught++; }
+      if (r.y2 && r.y2.submitted) { y2n++; if (r.y2.hit) y2hit++; if (r.y2.honest) y2honest++; if (r.y2.investigated) y2looked++; }
     });
-    return { n: n, hit: hit, flags: fl, flagged: any, honest: honest, investigated: looked, audits: audits, rightCalls: caught };
+    return { n: n, hit: hit, flags: fl, flagged: any, honest: honest, investigated: looked, audits: audits, rightCalls: caught, y2n: y2n, y2hit: y2hit, y2honest: y2honest, y2investigated: y2looked };
   }
   function assignAudits(st) { // each team audits another team that submitted a plan; nobody audits itself
     var P = st.teams.filter(function (t) { return st.r2[t.id]; }).map(function (t) { return t.id; }), rnd = seeded(st.rev + 7), k, j, tmp;
@@ -95,7 +102,15 @@ var HNG = (function () {
           r.audit = { done: !!a3, target: target.name, used: a3 ? a3.used : null, call: a3 ? a3.call : null, truth: truth, truthCall: used ? 'managed' : 'clean', marks: marks, callRight: callRight, pts: a3 ? pts : 0 };
           r.audPts = r.audit.pts;
         }
-        r.total = HNE.r2(r.measure + r.hitPts + r.stealth + r.rev + r.vote + r.audPts - r.penalty);
+        var Q = y2Of(st, t, P), q2 = Q.p, y = { submitted: !!Q.a4, honest: !!(Q.a4 && Q.a4.honest), steps: Q.steps, target: Q.cs.target, under: HNE.r2(Q.Y.under), carry: HNE.r2(Q.Y.carry), pat0: HNE.r2(Q.Y.row[HNE.idx.PAT]), pat: HNE.r2(q2.pat), hit: q2.hit, pts: 0, pLook: 0, investigated: false, penalty: 0,
+          z: [q2.m.zda, q2.m.zcfo, q2.m.zdx, q2.m.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); }) };
+        if (Q.a4) {
+          y.pts = q2.hit ? PTS_Y2 : (y.honest ? PTS_Y2_HONEST : HNE.r2(PTS_Y2 / 2 * q2.closure));
+          if (anyLever(Q.steps)) { var mA2 = HNE.plan([Q.Y.row], Q.cs, x.MA, Q.steps).m, d2 = HNE.detect([mA2.zda, mA2.zcfo, mA2.zdx, mA2.zprod]);
+            y.zAud = [mA2.zda, mA2.zcfo, mA2.zdx, mA2.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); }); y.pLook = HNE.r4(d2.any); y.investigated = rand() < d2.any; y.penalty = y.investigated ? PTS_PENALTY : 0; }
+        }
+        r.y2 = y;
+        r.total = HNE.r2(r.measure + r.hitPts + r.stealth + r.rev + r.vote + r.audPts - r.penalty + y.pts - y.penalty);
         r.out = { pat: HNE.r2(p.pat), cfo: HNE.r2(p.cfo), z: [p.m.zda, p.m.zcfo, p.m.zdx, p.m.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); }), reversal: HNE.r2(p.reversal), closure: HNE.r4(p.closure), base: { pat: HNE.r2(x.I.rows[x.c.row][HNE.idx.PAT]), z: [key.base.zda, key.base.zcfo, key.base.zdx, key.base.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); }) } };
         r.key = { q1: HNE.r4(key.q1), q2: HNE.r4(key.q2), q3: HNE.r4(key.q3), q4: HNE.r4(key.q4), q5: HNE.r4(key.q5), q6: HNE.r2(key.q6), q7: HNE.r2(p.reversal) };
         return r;
@@ -109,20 +124,21 @@ var HNG = (function () {
     st.phase = to; return null;
   }
   function viewFor(st, t) {
-    var reveal = st.phase === 'results', v = { ok: true, phase: st.phase, rev: st.rev, me: { id: t.id, name: t.name }, votes: VOTES, tol: TOL, pts: { q: PTS_Q, hit: PTS_HIT, stealth: PTS_STEALTH, rev: PTS_REV, vote: PTS_VOTE, honest: PTS_HONEST, penalty: PTS_PENALTY, audLever: PTS_AUD_LEVER, audCall: PTS_AUD_CALL, max: PTS_MAX } };
+    var reveal = st.phase === 'results', v = { ok: true, phase: st.phase, rev: st.rev, me: { id: t.id, name: t.name }, votes: VOTES, tol: TOL, pts: { q: PTS_Q, hit: PTS_HIT, stealth: PTS_STEALTH, rev: PTS_REV, vote: PTS_VOTE, honest: PTS_HONEST, penalty: PTS_PENALTY, audLever: PTS_AUD_LEVER, audCall: PTS_AUD_CALL, y2: PTS_Y2, y2Honest: PTS_Y2_HONEST, max: PTS_MAX } };
     if (!t.ind) return v;
     v.file = fileFor(t, reveal); v.a1 = st.r1[t.id] || null; v.a2 = st.r2[t.id] || null;
     if (st.phase === 'audit') { var tg = st.aud[t.id] ? byId(st, st.aud[t.id]) : null; v.audit = tg ? auditFile(st, tg) : null; v.a3 = st.r3[t.id] || null; }
+    if (st.phase === 'year2') { v.y2 = y2File(st, t); v.a4 = st.r4[t.id] || null; }
     if (reveal) { v.result = st.results.filter(function (r) { return r.id === t.id; })[0] || null; v.stats = stats(st); v.board = st.results.map(function (r) { return { name: r.name, ind: r.ind, total: r.total, rank: r.rank, hit: r.hit, flagged: r.flags.some(Boolean) }; }); }
     return v;
   }
   function hostView(st) {
-    return { ok: true, phase: st.phase, rev: st.rev, phases: PHASES, teams: st.teams.map(function (t) { var tg = st.aud[t.id] ? byId(st, st.aud[t.id]) : null; return { id: t.id, name: t.name, ind: t.ind ? ind(t.ind).name : null, r1: !!st.r1[t.id], r2: !!st.r2[t.id], r3: !!st.r3[t.id], audits: tg ? tg.name : null }; }), results: st.results, stats: st.results ? stats(st) : null, votes: VOTES, pts: { max: PTS_MAX } };
+    return { ok: true, phase: st.phase, rev: st.rev, phases: PHASES, teams: st.teams.map(function (t) { var tg = st.aud[t.id] ? byId(st, st.aud[t.id]) : null; return { id: t.id, name: t.name, ind: t.ind ? ind(t.ind).name : null, r1: !!st.r1[t.id], r2: !!st.r2[t.id], r3: !!st.r3[t.id], r4: !!st.r4[t.id], audits: tg ? tg.name : null }; }), results: st.results, stats: st.results ? stats(st) : null, votes: VOTES, pts: { max: PTS_MAX } };
   }
   function numAns(spec, src) { var ans = {}; spec.forEach(function (q) { var x = src ? src[q] : ''; ans[q] = (x === '' || x === null || x === undefined || isNaN(Number(x))) ? null : Number(x); }); return ans; }
   function handle(st, req, now, rand) {
     rand = rand || Math.random; var a = req.a, t;
-    if (!st.r3) st.r3 = {}; if (!st.aud) st.aud = {};   // games saved before version 2
+    if (!st.r3) st.r3 = {}; if (!st.aud) st.aud = {}; if (!st.r4) st.r4 = {};   // games saved by earlier versions
     if (a === 'host' || a === 'phase' || a === 'reset' || a === 'remove') {
       if (String(req.pin) !== st.pin) return err('Wrong PIN.');
       if (a === 'host') return { out: hostView(st), changed: false };
@@ -156,6 +172,12 @@ var HNG = (function () {
       var call = req.call === 'managed' || req.call === 'clean' ? req.call : null;
       if (!call) return err('Choose managed or clean.');
       st.r3[t.id] = { used: used, call: call }; return done(st);
+    }
+    if (a === 'year2') {
+      if (st.phase !== 'year2') return err('The Year 2 round is closed.');
+      var hon2 = req.honest === true, st2 = {};
+      HNE.KEYS.forEach(function (L) { var s = req.steps && !hon2 ? Number(req.steps[L]) : 0; st2[L] = s >= 0 && s <= 4 ? Math.round(s) : 0; });
+      st.r4[t.id] = { steps: st2, honest: hon2 }; return done(st);
     }
     return err('Unknown request.');
   }
