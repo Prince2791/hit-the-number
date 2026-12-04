@@ -8,7 +8,7 @@ var API = LS.get('hnh_api'), PIN = LS.get('hnh_pin'), H = null, last = '', flash
 var LABEL = { lobby: 'Lobby', measure: '1 Measure', manage: '2 Manage', results: 'Results' };
 var TIME = { measure: '15 min', manage: '15 min', results: 'debrief' };
 var FLAGN = ['Accruals', 'Cash flow', 'Discretionary', 'Production'];
-var PROMPTS = ['How many teams reached the target? How many did it without a flag? Which lever combinations survived? (Teams that spread the effort across accrual and real levers kept every z below 1.5.)',
+var PROMPTS = ['How many teams reached the target? How many did it without a flag? Which lever combinations survived? (Teams that spread the effort across accrual and real levers kept every z below 1.5.) Now look at the chance-of-investigation column: a team at z = 1.49 still had about a 50% chance of a look. Is a bright-line threshold how auditors and regulators really work?',
   'Accrual levers (early revenue, provisions) show up in the modified Jones residual; real levers (discounts, overproduction, cuts) show up in the Roychowdhury residuals. Why is real activities management harder for an auditor to see, and what does it cost the firm?',
   'Teams in different industries had different models and different SDs. In which industries was it easiest to hide a given amount of manipulation? What does that say about using a residual as evidence?',
   'Ask for the reversal numbers. Next year the same target needs more levers. What does that treadmill look like in a real company\'s results, and where would you look for it?',
@@ -33,7 +33,7 @@ function render() {
     $('go').onclick = function () { API = $('url').value.trim(); PIN = $('pin').value.trim(); LS.set('hnh_api', API); LS.set('hnh_pin', PIN); flash = null; poll(true); }; return; }
   $('phase').innerHTML = H.phases.map(function (p) { return '<span class="' + (p === H.phase ? 'on' : '') + '">' + LABEL[p] + '</span>'; }).join('');
   var next = H.phases[H.phases.indexOf(H.phase) + 1];
-  s += '<div class="card"><div class="row">' + (next ? '<button id="next" class="' + (armed === 'next' ? 'warn' : '') + '">' + (armed === 'next' ? 'Click again to confirm' : 'Next: ' + LABEL[next]) + '</button>' : '<span><b>Game over.</b> The record is in the Sheet: Teams, Deals, Results.</span>') +
+  s += '<div class="card"><div class="row">' + (next ? '<button id="next" class="' + (armed === 'next' ? 'warn' : '') + '">' + (armed === 'next' ? 'Click again to confirm' : 'Next: ' + LABEL[next]) + '</button>' : '<span><b>Game over.</b> The full record is in the game Google Sheet.</span>') +
     '<span class="sub">' + (TIME[H.phase] ? 'Suggested time: ' + TIME[H.phase] : 'Start when every team has joined. Industries are assigned at the start and differ by team.') + '</span><button id="reset" class="alt fix">' + (armed === 'reset' ? 'Click again: erases this game' : 'Reset') + '</button><button id="out" class="alt fix">Disconnect</button></div></div>';
   if (H.phase === 'lobby') {
     s += '<div class="grid"><div class="card"><h2>Join</h2><div class="qr" id="qr"></div><p class="small" style="word-break:break-all">' + esc(joinLink()) + '</p></div><div class="card"><h2>' + H.teams.length + ' teams joined</h2><p class="sub">There are 12 industries with two or three firms each. Teams are seated in a random order, so the first 12 teams all get different industries.</p><table>';

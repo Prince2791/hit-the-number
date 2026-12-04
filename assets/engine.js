@@ -3,6 +3,8 @@ var HNE = (function () {
   var TAX = 0.25, DISC = 0.05, PHI = 0.25, TH = 1.5;
   var STEPS = { L1: [0, .02, .04, .06, .08], L2: [0, .02, .04, .06, .08], L3: [0, .02, .04, .06, .08], L4: [0, .05, .10, .15, .20], L5: [0, .05, .10, .15, .20] };
   var KEYS = ['L1', 'L2', 'L3', 'L4', 'L5'];
+  var REV = { L1: 1, L2: 1, L3: 0.5, L4: 1, L5: 0.5 }; // share of each lever's profit effect that reverses next year (matches apply())
+  var SLOPE = 2; // steepness of the chance-of-investigation curve around the threshold
   // firm row: [name, S(t-2), S(t-1), S(t), A(t-1), A(t), REC(t-1), REC(t), INV(t-1), INV(t), PPE(t), PAT(t), CFO(t), DISX(t) or null, COGS(t), PAT(t-1), DISX(t-1) or null]
   var NAME = 0, S2 = 1, S1 = 2, S0 = 3, A1 = 4, A0 = 5, R1 = 6, R0 = 7, I1 = 8, I0 = 9, PPE = 10, PAT = 11, CFO = 12, DISX = 13, TOT = 14, PAT1 = 15, DISX1 = 16;
 
@@ -20,7 +22,7 @@ var HNE = (function () {
     var x = new Array(n); for (i = n - 1; i >= 0; i--) { var s = M[i][n]; for (j = i + 1; j < n; j++) s -= M[i][j] * x[j]; x[i] = s / M[i][i]; }
     return x;
   }
-  function fit(cols, y, wins) { // no-intercept OLS on winsorised scaled variables; returns coefficients and residual SD
+  function fit(cols, y, wins) { // OLS on winsorised scaled variables (the caller passes a column of ones as the intercept); returns coefficients and residual SD
     var X = cols.map(function (c) { return winsor(c, wins); }), yw = winsor(y, wins), k = X.length, n = yw.length, i, j, m;
     var A = [], b = [];
     for (i = 0; i < k; i++) { A.push([]); for (j = 0; j < k; j++) { var s = 0; for (m = 0; m < n; m++) s += X[i][m] * X[j][m]; A[i].push(s); } var t = 0; for (m = 0; m < n; m++) t += X[i][m] * yw[m]; b.push(t); }
@@ -68,6 +70,14 @@ var HNE = (function () {
     return o;
   }
   function flags(m) { return [m.zda >= TH, m.zcfo <= -TH, m.zdx <= -TH, m.zprod >= TH]; }
+  // Chance that each test opens an investigation: a logistic curve centred on the threshold, so z = 1.5 gives 50%.
+  // Signs follow the flags: high accruals, low cash flow, low discretionary spending, high production.
+  function chance(zSigned) { return (zSigned === null || zSigned === undefined || isNaN(zSigned)) ? 0 : 1 / (1 + Math.exp(-SLOPE * (zSigned - TH))); }
+  function detect(z) { // z = [zda, zcfo, zdx, zprod]
+    var ok = function (v) { return v !== null && v !== undefined && !isNaN(v); }, p = [ok(z[0]) ? chance(z[0]) : 0, ok(z[1]) ? chance(-z[1]) : 0, ok(z[2]) ? chance(-z[2]) : 0, ok(z[3]) ? chance(z[3]) : 0], none = 1; // a test that cannot run (e.g. no discretionary spending) adds no risk
+    p.forEach(function (x) { none *= 1 - x; });
+    return { p: p, any: 1 - none };
+  }
   function key(rows, cs, M) { // base measures (no levers) for a case
     var row = rows[cs.row], m = measures(row, M, prodOf(row));
     return { q1: m.ta, q2: m.nda, q3: m.da, q4: m.acfo, q5: m.adx, q6: m.zda, base: m };
@@ -79,7 +89,7 @@ var HNE = (function () {
   }
   function closeTo(ans, key, tol) { return ans !== null && ans !== undefined && !isNaN(ans) && Math.abs(ans - key) <= tol; }
   function closeRel(ans, key, frac) { if (ans === null || ans === undefined || isNaN(ans)) return false; return key === 0 ? Math.abs(ans) < 0.5 : Math.abs(ans - key) <= Math.abs(key) * frac; }
-  return { TAX: TAX, TH: TH, STEPS: STEPS, KEYS: KEYS, idx: { NAME: NAME, S2: S2, S1: S1, S0: S0, A1: A1, A0: A0, R1: R1, R0: R0, I1: I1, I0: I0, PPE: PPE, PAT: PAT, CFO: CFO, DISX: DISX, TOT: TOT, PAT1: PAT1, DISX1: DISX1 },
-    r4: r4, r2: r2, winsor: winsor, fit: fit, model: model, feats: feats, cogsRatio: cogsRatio, prodOf: prodOf, apply: apply, measures: measures, flags: flags, key: key, plan: plan, closeTo: closeTo, closeRel: closeRel };
+  return { TAX: TAX, TH: TH, STEPS: STEPS, KEYS: KEYS, REV: REV, SLOPE: SLOPE, idx: { NAME: NAME, S2: S2, S1: S1, S0: S0, A1: A1, A0: A0, R1: R1, R0: R0, I1: I1, I0: I0, PPE: PPE, PAT: PAT, CFO: CFO, DISX: DISX, TOT: TOT, PAT1: PAT1, DISX1: DISX1 },
+    r4: r4, r2: r2, winsor: winsor, fit: fit, model: model, feats: feats, cogsRatio: cogsRatio, prodOf: prodOf, apply: apply, measures: measures, flags: flags, chance: chance, detect: detect, key: key, plan: plan, closeTo: closeTo, closeRel: closeRel };
 })();
 if (typeof module !== 'undefined') module.exports = HNE;
