@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hit the Number: Host</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<div class="wrap wide"><h1>Hit the Number <span class="tag">Host</span></h1><div class="sub">Session 15: earnings management and measurement models</div><div class="phase" id="phase"></div><div id="note"></div><div id="app"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+var API = LS.get('hnh_api'), PIN = LS.get('hnh_pin'), H = null, last = '', flash = null, armed = null;
+var LABEL = { lobby: 'Lobby', measure: '1 Measure', manage: '2 Manage', results: 'Results' };
+var TIME = { measure: '15 min', manage: '15 min', results: 'debrief' };
+var FLAGN = ['Accruals', 'Cash flow', 'Discretionary', 'Production'];
+var PROMPTS = ['How many teams reached the target? How many did it without a flag? Which lever combinations survived? (Teams that spread the effort across accrual and real levers kept every z below 1.5.)',
+  'Accrual levers (early revenue, provisions) show up in the modified Jones residual; real levers (discounts, overproduction, cuts) show up in the Roychowdhury residuals. Why is real activities management harder for an auditor to see, and what does it cost the firm?',
+  'Teams in different industries had different models and different SDs. In which industries was it easiest to hide a given amount of manipulation? What does that say about using a residual as evidence?',
+  'Ask for the reversal numbers. Next year the same target needs more levers. What does that treadmill look like in a real company\'s results, and where would you look for it?',
+  'The models are fitted on the industry sample, including the firm itself. What happens to the benchmark if many firms in the industry manage earnings the same way?',
+  'Look at the vote. Is a flag evidence of manipulation, or a reason to ask questions? What would you want beyond the residual (auditor opinion, related parties, Session 13 red flags)?',
+  'Limits: cost of goods sold is built from component lines and excludes labour, the lever sizes are ours, FY2023 to FY2025 sits after the Ind AS break, and the sample is only listed firms with complete data. Which of these matters most?'];
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function f2(x) { return Number(x).toFixed(2); }
+function api(req) { return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req) }).then(function (r) { return r.json(); }); }
+function poll(force) {
+  if (!API || !PIN) { render(); return Promise.resolve(); }
+  return api({ a: 'host', pin: PIN }).then(function (r) { if (!r.ok) { flash = { t: r.error, c: 'err' }; H = null; render(); return; } var s = JSON.stringify(r); if (s !== last || force) { last = s; H = r; render(); } })
+    .catch(function () { flash = { t: 'Cannot reach the server. Check the web app link.', c: 'err' }; render(); });
+}
+function cmd(req) { req.pin = PIN; armed = null; return api(req).then(function (r) { flash = r.ok ? null : { t: r.error, c: 'err' }; return poll(true); }); }
+function joinLink() { return location.href.replace(/host\.html.*$/, 'index.html') + '?api=' + encodeURIComponent(API); }
+function render() {
+  var app = $('app'), s = '';
+  $('note').innerHTML = flash ? '<div class="msg ' + flash.c + '">' + esc(flash.t) + '</div>' : '';
+  if (!H) { $('phase').innerHTML = ''; app.innerHTML = '<div class="card"><h2>Connect</h2><label for="url">Web app link (ends in /exec)</label><input id="url" value="' + esc(API || '') + '"><label for="pin">PIN</label><input id="pin" value="' + esc(PIN || '') + '" inputmode="numeric"><p style="margin-top:12px"><button id="go">Connect</button></p></div>';
+    $('go').onclick = function () { API = $('url').value.trim(); PIN = $('pin').value.trim(); LS.set('hnh_api', API); LS.set('hnh_pin', PIN); flash = null; poll(true); }; return; }
+  $('phase').innerHTML = H.phases.map(function (p) { return '<span class="' + (p === H.phase ? 'on' : '') + '">' + LABEL[p] + '</span>'; }).join('');
+  var next = H.phases[H.phases.indexOf(H.phase) + 1];
+  s += '<div class="card"><div class="row">' + (next ? '<button id="next" class="' + (armed === 'next' ? 'warn' : '') + '">' + (armed === 'next' ? 'Click again to confirm' : 'Next: ' + LABEL[next]) + '</button>' : '<span><b>Game over.</b> The record is in the Sheet: Teams, Deals, Results.</span>') +
+    '<span class="sub">' + (TIME[H.phase] ? 'Suggested time: ' + TIME[H.phase] : 'Start when every team has joined. Industries are assigned at the start and differ by team.') + '</span><button id="reset" class="alt fix">' + (armed === 'reset' ? 'Click again: erases this game' : 'Reset') + '</button><button id="out" class="alt fix">Disconnect</button></div></div>';
+  if (H.phase === 'lobby') {
+    s += '<div class="grid"><div class="card"><h2>Join</h2><div class="qr" id="qr"></div><p class="small" style="word-break:break-all">' + esc(joinLink()) + '</p></div><div class="card"><h2>' + H.teams.length + ' teams joined</h2><p class="sub">There are 12 industries with two or three firms each. Teams are seated in a random order, so the first 12 teams all get different industries.</p><table>';
+    H.teams.forEach(function (t, i) { s += '<tr><td>' + (i + 1) + '</td><td>' + esc(t.name) + '</td><td><button class="alt fix" style="padding:4px 10px;font-size:13px" data-rm="' + t.id + '">Remove</button></td></tr>'; });
+    s += '</table></div></div>';
+  } else if (H.phase === 'results') {
+    var st = H.stats;
+    s += '<div class="card"><h2>The class</h2><div class="kv"><span>Teams that submitted a plan</span><b>' + st.n + '</b><span>Reached the target</span><b>' + st.hit + '</b><span>Tripped at least one flag</span><b>' + st.flagged + '</b>' + FLAGN.map(function (n, i) { return '<span>Flagged: ' + n.toLowerCase() + '</span><b>' + st.flags[i] + '</b>'; }).join('') + '</div></div>';
+    s += '<div class="card"><h2>Scores</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th>Industry</th><th>Levers</th><th class="n">Measure</th><th class="n">Target</th><th class="n">Stealth</th><th class="n">Reversal</th><th class="n">Vote</th><th class="n">Total</th><th>Flags</th></tr>';
+    H.results.forEach(function (r) { s += '<tr><td>' + r.rank + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.ind) + '<br><span class="small">' + esc(r.firm) + '</span></td><td>' + (r.submitted ? [r.steps.L1, r.steps.L2, r.steps.L3, r.steps.L4, r.steps.L5].join('/') : '-') + '</td><td class="n">' + r.measure + '</td><td class="n">' + r.hitPts + '</td><td class="n">' + r.stealth + '</td><td class="n">' + r.rev + '</td><td class="n">' + r.vote + '</td><td class="n"><b>' + f2(r.total) + '</b></td><td>' + (r.submitted ? FLAGN.filter(function (n, i) { return r.flags[i]; }).join(', ') || 'none' : '') + '</td></tr>'; });
+    s += '</table></div></div><div class="card"><h2>Debrief</h2><ol>' + PROMPTS.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol></div>';
+  } else {
+    var n = H.teams.length, c1 = 0, c2 = 0; H.teams.forEach(function (t) { if (t.r1) c1++; if (t.r2) c2++; });
+    s += '<div class="card"><div class="kv"><span>' + { measure: 'Measure answers in', manage: 'Plans in' }[H.phase] + '</span><b>' + { measure: c1, manage: c2 }[H.phase] + ' of ' + n + '</b></div></div>';
+    s += '<div class="card"><table><tr><th>Team</th><th>Industry</th><th>Measure</th><th>Plan</th></tr>' + H.teams.map(function (t) { return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.ind) + '</td><td>' + (t.r1 ? 'in' : '') + '</td><td>' + (t.r2 ? 'in' : '') + '</td></tr>'; }).join('') + '</table></div>';
+  }
+  app.innerHTML = s;
+  if ($('next')) $('next').onclick = function () { if (armed === 'next') cmd({ a: 'phase', to: next }); else { armed = 'next'; render(); } };
+  $('reset').onclick = function () { if (armed === 'reset') cmd({ a: 'reset' }); else { armed = 'reset'; render(); } };
+  $('out').onclick = function () { H = null; last = ''; render(); };
+  Array.prototype.forEach.call(document.querySelectorAll('button[data-rm]'), function (b) { b.onclick = function () { cmd({ a: 'remove', id: b.getAttribute('data-rm') }); }; });
+  if ($('qr')) { try { new QRCode($('qr'), { text: joinLink(), width: 220, height: 220 }); } catch (e) { $('qr').textContent = 'Share the link below.'; } }
+}
+setInterval(function () { if (H) poll(); }, 5000); poll(true);
+</script></body></html>

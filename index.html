@@ -1,0 +1,113 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hit the Number</title><link rel="stylesheet" href="assets/style.css"></head><body>
+<div class="wrap"><h1>Hit the Number</h1><div class="sub" id="who">Earnings management and its detection</div><div class="phase" id="phase"></div><div id="note"></div><div id="app"></div>
+<p class="small">Real listed Indian firms from Prowess (CMIE), FY2023 to FY2025. The company is hidden until the results. The profit target is a classroom device, not a company statement. The levers are a teaching model, not a record of what any firm did.</p></div>
+<script src="assets/engine.js"></script>
+<script>
+var qs = new URLSearchParams(location.search), LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
+if (qs.get('api')) LS.set('hn_api', qs.get('api'));
+var API = LS.get('hn_api'), TOKEN = LS.get('hn_token'), V = null, last = '', draft = {}, flash = null, ST = null, VT = -1, mPhase = '';
+var LABEL = { lobby: 'Lobby', measure: '1 Measure', manage: '2 Manage', results: 'Results' };
+var QTXT = { q1: 'Total accruals, scaled: (PAT - CFO) / assets at start of year. 4 decimals', q2: 'Normal accruals from the modified Jones model (coefficients below). 4 decimals', q3: 'Discretionary accruals = total minus normal. 4 decimals',
+  q4: 'Abnormal cash flow from operations (Roychowdhury CFO model). 4 decimals', q5: 'Abnormal change in discretionary expenditure (expenditure model). 4 decimals', q6: 'z-score of your discretionary accruals = DA / SD of industry residuals. 2 decimals',
+  q7: 'Next year your levers reverse. By how much (Rs million, before tax) will next year\'s profit fall? Within 5%' };
+var LEV = [['L1', 'Ship early on credit', 'Book next year\'s sales now. Receivables rise, cash does not. Steps: 2, 4, 6, 8% of sales.'], ['L2', 'Release bad-debt provisions', 'Provide less against receivables. Steps: 2, 4, 6, 8% of receivables.'],
+  ['L3', 'Discount to push sales', 'Extra sales at a 5% discount, collected in cash. Steps: 2, 4, 6, 8% extra volume.'], ['L4', 'Overproduce', 'Make extra units so fixed cost per unit falls and cost moves into inventory. Steps: 5, 10, 15, 20% extra output.'], ['L5', 'Cut discretionary spending', 'Trim R&D, advertising, selling and distribution. Steps: 5, 10, 15, 20%.']];
+var FLAGN = ['Discretionary accruals high', 'Cash flow low for the sales level', 'Discretionary spending low', 'Production cost high'];
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function f2(x) { return Number(x).toFixed(2); } function f4(x) { return Number(x).toFixed(4); }
+function n2(x) { return x === null || x === undefined ? '-' : Number(x).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function api(req) { return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req) }).then(function (r) { return r.json(); }); }
+function act(req, okMsg) { req.token = TOKEN; return api(req).then(function (r) { flash = r.ok ? (okMsg ? { t: okMsg, c: 'ok' } : null) : { t: r.error, c: 'err' }; return poll(true); }).catch(function () { flash = { t: 'No connection. Try again.', c: 'err' }; render(); }); }
+function poll(force) {
+  if (!API || !TOKEN) { render(); return Promise.resolve(); }
+  return api({ a: 'me', token: TOKEN }).then(function (r) {
+    if (!r.ok) { if (/not found/i.test(r.error || '')) { TOKEN = null; LS.del('hn_token'); V = null; last = ''; render(); } return; }
+    var s = JSON.stringify(r); if (s !== last || force) { last = s; V = r; render(); }
+  }).catch(function () {});
+}
+document.addEventListener('input', function (e) { if (e.target.id) draft[e.target.id] = e.target.value; });
+function dv(id, def) { return draft[id] === undefined ? def : draft[id]; }
+function rowOf(f) { var i = HNE.idx, r = []; r[i.NAME] = ''; r[i.S2] = f.sales[0]; r[i.S1] = f.sales[1]; r[i.S0] = f.sales[2]; r[i.A1] = f.assets[0]; r[i.A0] = f.assets[1]; r[i.R1] = f.rec[0]; r[i.R0] = f.rec[1]; r[i.I1] = f.inv[0]; r[i.I0] = f.inv[1]; r[i.PPE] = f.ppe; r[i.PAT] = f.pat; r[i.CFO] = f.cfo; r[i.DISX] = f.disx; r[i.DISX1] = f.disxPrev; r[i.TOT] = f.cogs; r[i.PAT1] = f.patPrev; return r; }
+
+function fileCard(f) {
+  var L = f.colLabels, rows = [['Sales', f.sales], ['Total assets', [null, f.assets[0], f.assets[1]]], ['Trade receivables', [null, f.rec[0], f.rec[1]]], ['Inventories', [null, f.inv[0], f.inv[1]]], ['Gross fixed assets (PPE)', [null, null, f.ppe]], ['Profit after tax (PAT)', [null, f.patPrev, f.pat]], ['Cash flow from operations (CFO)', [null, null, f.cfo]], ['Selling, distribution and R&D expenses', [null, f.disxPrev, f.disx]], ['Cost of goods sold (built)', [null, null, f.cogs]]];
+  var s = '<div class="card"><span class="tag">' + esc(f.units) + '</span><h2 style="margin-top:8px">Your industry: ' + esc(f.industry) + '</h2><p class="sub">' + f.n + ' listed firms in the sample. Your company is one of them; its name is hidden. Consolidated or standalone as reported in Prowess, years ending 31 March.</p><div class="scroll"><table style="font-size:12.5px"><tr><th style="width:38%"></th>' + L.map(function (c) { return '<th class="n" style="font-size:11px">' + esc(c) + '</th>'; }).join('') + '</tr>';
+  rows.forEach(function (r) { s += '<tr><td>' + esc(r[0]) + '</td>' + r[1].map(function (v) { return '<td class="n" style="padding-left:2px;padding-right:2px">' + n2(v) + '</td>'; }).join('') + '</tr>'; });
+  return s + '</table></div><p class="small">Cost of goods sold is built from reported lines (materials consumed, purchased goods, power and fuel, less the change in stock); it excludes labour. c = COGS / sales = ' + f.c + '.</p></div>';
+}
+function modelCard(f) {
+  var C = f.coef, S = f.sd;
+  return '<div class="card"><h2>Industry models (fitted for you)</h2><p class="small">Each model was fitted on the ' + f.n + ' firms in your industry for the same year, with every variable divided by assets at the start of the year (A) and the 5% tails trimmed. Coefficients multiply the variables in the order shown. SD = standard deviation of the residuals.</p><table><tr><th>Model</th><th class="n">Constant</th><th class="n">b1</th><th class="n">b2</th><th class="n">b3</th><th class="n">SD</th></tr>' +
+  [['Modified Jones (total accruals)', 'mj'], ['CFO model', 'cfo'], ['Discretionary expenditure (change)', 'disx'], ['Production cost model', 'prod']].map(function (m) { var c = C[m[1]]; return '<tr><td>' + m[0] + '</td>' + [0, 1, 2, 3].map(function (i) { return '<td class="n">' + (c[i] === undefined ? '' : c[i]) + '</td>'; }).join('') + '<td class="n">' + S[m[1]] + '</td></tr>'; }).join('') + '</table></div>' +
+  '<div class="card"><details><summary><b>Formulas (open to read)</b></summary><p class="small">A = total assets at the start of the year (year t-1). Every variable below is divided by A. S = sales, REC = receivables, dS = S(t) - S(t-1). Each model is an ordinary regression with a constant, fitted on the firms of your industry.<br>' +
+  '<b>Modified Jones:</b> TA/A = a + b1 [(dS - dREC)/A] + b2 [PPE/A], with TA = PAT - CFO and PPE = gross fixed assets. Normal accruals = the right side. Discretionary accruals = TA/A - normal.<br>' +
+  '<b>CFO:</b> CFO/A = a + b1 (S/A) + b2 (dS/A). Abnormal CFO = actual - fitted.<br>' +
+  '<b>Discretionary expenditure:</b> [DISX(t) - DISX(t-1)]/A = a + b1 [(S(t-1) - S(t-2))/A] + b2 [S(t-1)/A]. DISX = selling + distribution + R&D. Abnormal = actual change - fitted change.<br>' +
+  '<b>Production:</b> PROD/A = a + b1 (S/A) + b2 (dS/A) + b3 (dS(t-1)/A), with PROD = COGS + change in inventory. Abnormal = actual - fitted.<br>' +
+  '<b>Flags (z = abnormal / SD):</b> discretionary accruals z at or above 1.5; abnormal CFO z at or below -1.5; abnormal discretionary expenditure z at or below -1.5; abnormal production z at or above 1.5.<br>' +
+  'Tax rate 25%. Normal and abnormal are measured against firms in your own industry, so the answer depends on the sample. The published models (Dechow, Sloan and Sweeney 1995; Roychowdhury 2006) add a 1/A term; we leave it out to keep the class version simple.</p></details></div>';
+}
+function numCard(qsList, label, saved, btn, pts) {
+  var s = '<div class="card"><h2>' + label + '</h2>';
+  qsList.forEach(function (q) { var sv = saved && saved[q] !== null && saved[q] !== undefined ? saved[q] : ''; s += '<label for="' + q + '">' + esc(QTXT[q]) + ' <span class="small">(' + pts + ' pts)</span></label><input id="' + q + '" inputmode="decimal" value="' + esc(dv(q, sv)) + '">'; });
+  return s + '<p style="margin-top:12px"><button id="' + btn + '">' + (saved ? 'Submit again' : 'Submit answers') + '</button></p>' + (saved ? '<p class="sub">Answers received. You can resubmit until the round closes.</p>' : '') + '</div>';
+}
+function initManage() { if (mPhase !== 'manage') { var a = V.a2; ST = a ? Object.assign({}, a.steps) : { L1: 0, L2: 0, L3: 0, L4: 0, L5: 0 }; VT = a && a.vote !== null && a.vote !== undefined ? a.vote : -1; mPhase = 'manage'; } }
+function previewCard(f) {
+  var row = rowOf(f), ap = HNE.apply(row, ST), M = { mj: { b: f.coef.mj, sd: f.sd.mj }, cfo: { b: f.coef.cfo, sd: f.sd.cfo }, disx: { b: f.coef.disx, sd: f.sd.disx }, prod: { b: f.coef.prod, sd: f.sd.prod } };
+  var m = HNE.measures(ap.row, M, HNE.prodOf(row) + ap.prodAdd), need = f.target - f.pat, pat = ap.row[HNE.idx.PAT], hit = pat >= f.target - 1e-9;
+  return '<div class="pre"><div class="kv"><span>Profit now / target</span><b>' + n2(f.pat) + ' / ' + n2(f.target) + '</b><span>Profit after your plan</span><b>' + n2(pat) + '</b><span>Target ' + (hit ? 'reached' : 'still short by') + '</span><b class="' + (hit ? 'good' : 'bad') + '">' + (hit ? 'yes' : n2(f.target - pat)) + '</b><span>Discretionary accruals z (flag at 1.5)</span><b class="' + (m.zda >= HNE.TH ? 'bad' : '') + '">' + f2(m.zda) + (m.zda >= HNE.TH ? ' flagged' : '') + '</b></div><p class="small">The other three tests (cash flow, discretionary expenses, production) are hidden until the results. You can compute them yourself from the models above.</p></div>';
+}
+function manageCard(f) {
+  initManage();
+  var s = '<div class="card"><h2>Round 2: you are the CFO</h2><p>Reported profit after tax is <b>' + n2(f.pat) + '</b> against a target of <b>' + n2(f.target) + '</b> (last year: ' + n2(f.patPrev) + '). Set each lever from 0 (off) to 4 (maximum). Reach the target without tripping a flag. Points: target 14 (partial credit for closing the gap), 3 per test not flagged (up to 12), reversal question 6, vote 3.</p>';
+  LEV.forEach(function (l) { s += '<div class="lev"><b>' + l[1] + '</b><div class="small">' + l[2] + '</div><div class="stp">' + [0, 1, 2, 3, 4].map(function (k) { return '<button data-l="' + l[0] + '-' + k + '" class="' + (ST[l[0]] === k ? 'sel' : 'alt') + '">' + k + '</button>'; }).join('') + '</div></div>'; });
+  s += previewCard(f) + '</div>';
+  var sv = V.a2 && V.a2.q7 !== null && V.a2.q7 !== undefined ? V.a2.q7 : '';
+  s += '<div class="card"><h2>Two more things</h2><label for="q7">' + esc(QTXT.q7) + ' <span class="small">(6 pts)</span></label><input id="q7" inputmode="decimal" value="' + esc(dv('q7', sv)) + '"><p style="margin-top:12px"><b>If the audit committee found out, what should happen?</b> (3 points for answering; no right answer)</p>';
+  V.votes.forEach(function (v, i) { s += '<p><button data-v="' + i + '" class="' + (VT === i ? 'sel' : 'alt') + '" style="width:100%;text-align:left">' + esc(v) + '</button></p>'; });
+  return s + '<p><button id="send2">' + (V.a2 ? 'Submit again' : 'Submit plan') + '</button></p>' + (V.a2 ? '<p class="sub">Plan received. You can change it until the round closes.</p>' : '') + '</div>';
+}
+function resultsCard() {
+  var r = V.result, f = V.file, o = r.out, K = r.key, A = Object.assign({}, V.a1 || {}, V.a2 || {});
+  var s = '<div class="card"><h2>Reveal</h2><p>Your company was <b>' + esc(f.firm) + '</b> (' + esc(f.industry) + '), <b>FY2025</b>.</p></div>';
+  s += '<div class="card"><h2>Your score</h2><p class="big">' + f2(r.total) + ' <span class="sub">of 59</span></p><p class="sub">Rank ' + r.rank + ' of ' + V.board.length + '</p><div class="kv"><span>Measure round (24)</span><b>' + r.measure + '</b><span>Target (14)</span><b>' + r.hitPts + '</b><span>Tests not flagged (12)</span><b>' + r.stealth + '</b><span>Reversal question (6)</span><b>' + r.rev + '</b><span>Vote (3)</span><b>' + r.vote + '</b></div></div>';
+  s += '<div class="card"><h2>Your plan</h2>' + (r.submitted ? '' : '<p class="bad">No plan was submitted.</p>') + '<div class="kv"><span>Levers (1 to 5)</span><b>' + HNE.KEYS.map(function (k) { return r.steps[k]; }).join(' / ') + '</b><span>Profit before / after / target</span><b>' + n2(o.base.pat) + ' / ' + n2(o.pat) + ' / ' + n2(f.target) + '</b><span>Target</span><b class="' + (r.hit ? 'good' : 'bad') + '">' + (r.hit ? 'reached' : 'missed') + '</b></div>' +
+    '<table style="margin-top:8px"><tr><th>Test</th><th class="n">z before</th><th class="n">z after</th><th></th></tr>' + FLAGN.map(function (n, i) { return '<tr><td>' + n + '</td><td class="n">' + f2(o.base.z[i]) + '</td><td class="n">' + f2(o.z[i]) + '</td><td>' + (r.flags[i] ? '<span class="bad">flagged</span>' : '<span class="good">clear</span>') + '</td></tr>'; }).join('') + '</table>' +
+    '<p>Next year the levers reverse: profit falls by about <b>' + n2(o.reversal) + '</b> before tax (' + (A.q7 === null || A.q7 === undefined ? 'no answer' : 'you said ' + esc(A.q7)) + '). Reaching the same target again would need even more.</p></div>';
+  s += '<div class="card"><h2>The measure round</h2><table><tr><th>Item</th><th class="n">Yours</th><th class="n">Answer</th><th></th></tr>';
+  ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7'].forEach(function (q) { var y = A[q]; s += '<tr><td>' + esc(QTXT[q].split('.')[0].split(' (')[0]) + '</td><td class="n">' + (y === null || y === undefined ? '' : esc(y)) + '</td><td class="n">' + (q === 'q6' || q === 'q7' ? f2(K[q]) : f4(K[q])) + '</td><td>' + (r.marks[q] ? '<span class="good">right</span>' : '<span class="bad">no</span>') + '</td></tr>'; });
+  s += '</table></div>';
+  var st = V.stats; if (st && st.n) s += '<div class="card"><h2>The class</h2><p>' + st.hit + ' of ' + st.n + ' teams reached their target; ' + st.flagged + ' tripped at least one flag. Flags by test: ' + FLAGN.map(function (n, i) { return n.toLowerCase() + ' ' + st.flags[i]; }).join(', ') + '.</p></div>';
+  s += '<div class="card"><h2>Class table</h2><table><tr><th>#</th><th>Team</th><th>Industry</th><th class="n">Total</th></tr>';
+  V.board.forEach(function (b) { s += '<tr' + (b.name === V.me.name ? ' style="font-weight:700"' : '') + '><td>' + b.rank + '</td><td>' + esc(b.name) + '</td><td>' + esc(b.ind) + '</td><td class="n">' + f2(b.total) + '</td></tr>'; });
+  return s + '</table></div>';
+}
+function render() {
+  var app = $('app'), s = '';
+  $('note').innerHTML = flash ? '<div class="msg ' + flash.c + '">' + esc(flash.t) + '</div>' : '';
+  if (!API) { app.innerHTML = '<div class="card"><h2>Scan the code on the screen</h2><p>Open this page by scanning the QR code your instructor is showing.</p></div>'; return; }
+  if (!TOKEN || !V) { $('phase').innerHTML = ''; app.innerHTML = '<div class="card"><h2>Join the game</h2><label for="name">Team name</label><input id="name" maxlength="30" autocomplete="off" value="' + esc(dv('name', '')) + '"><p style="margin-top:12px"><button id="join">Join</button></p></div>'; bind(); return; }
+  var f = V.file; $('who').textContent = V.me.name + (f && V.phase !== 'lobby' ? ' | ' + f.industry : '');
+  $('phase').innerHTML = Object.keys(LABEL).map(function (p) { return '<span class="' + (p === V.phase ? 'on' : '') + '">' + LABEL[p] + '</span>'; }).join('');
+  if (V.phase !== 'manage') mPhase = '';
+  if (V.phase === 'lobby') s = '<div class="card"><h2>You are in</h2><p>Team <b>' + esc(V.me.name) + '</b>. Wait for the host to start. Your industry and company appear then. Teams get different industries.</p></div>';
+  else if (!f) s = '<div class="card"><p>The game started before your team was seated. Ask the host.</p></div>';
+  else if (V.phase === 'measure') s = fileCard(f) + modelCard(f) + numCard(['q1', 'q2', 'q3', 'q4', 'q5', 'q6'], 'Round 1: measure', V.a1, 'send1', V.pts.q);
+  else if (V.phase === 'manage') s = fileCard(f) + modelCard(f) + manageCard(f);
+  else if (V.phase === 'results') s = resultsCard();
+  var keepFocus = document.activeElement && document.activeElement.id, pos = keepFocus && document.activeElement.selectionStart;
+  app.innerHTML = s; bind();
+  if (keepFocus && $(keepFocus)) { $(keepFocus).focus(); try { if (pos !== null && pos !== undefined) $(keepFocus).setSelectionRange(pos, pos); } catch (e) {} }
+}
+function bind() {
+  if ($('join')) $('join').onclick = function () { api({ a: 'join', name: $('name').value }).then(function (r) { if (r.ok) { TOKEN = r.token; LS.set('hn_token', TOKEN); flash = null; draft = {}; poll(true); } else { flash = { t: r.error, c: 'err' }; render(); } }).catch(function () { flash = { t: 'No connection. Check the link and try again.', c: 'err' }; render(); }); };
+  if ($('send1')) $('send1').onclick = function () { var a = {}; ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'].forEach(function (q) { a[q] = $(q).value.trim(); }); act({ a: 'measure', answers: a }, 'Answers received.'); };
+  Array.prototype.forEach.call(document.querySelectorAll('button[data-l]'), function (b) { b.onclick = function () { var p = b.getAttribute('data-l').split('-'); if ($('q7')) draft.q7 = $('q7').value; ST[p[0]] = Number(p[1]); render(); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('button[data-v]'), function (b) { b.onclick = function () { if ($('q7')) draft.q7 = $('q7').value; VT = Number(b.getAttribute('data-v')); render(); }; });
+  if ($('send2')) $('send2').onclick = function () { act({ a: 'manage', steps: ST, vote: VT < 0 ? '' : VT, answers: { q7: $('q7').value.trim() } }, 'Plan received.'); };
+}
+poll(true); setInterval(function () { if (TOKEN) poll(); }, 4000);
+</script></body></html>
