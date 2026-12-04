@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hit the Number: Host</title><link rel="stylesheet" href="assets/style.css"></head><body>
-<div class="wrap wide"><h1>Hit the Number <span class="tag">Host</span></h1><div class="sub">Session 15: earnings management and measurement models</div><div class="phase" id="phase"></div><div id="note"></div><div id="app"></div></div>
+<div class="wrap wide"><h1>Hit the Number <span class="tag">Host</span></h1><div class="sub">Earnings management and measurement models</div><div class="phase" id="phase"></div><div id="note"></div><div id="app"></div></div>
 <script src="assets/config.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -16,7 +16,7 @@ var PROMPTS = ['How many teams reached the target? How many did it without a fla
   'The models are fitted on the industry sample, including the firm itself. What happens to the benchmark if many firms in the industry manage earnings the same way?',
   'Auditors: how many right overall calls? Which levers were easiest to spot from the reported figures (receivables, inventory, spending), and which hid inside the z-scores? Did teams that reported the miss end up ahead of teams that drew an auditor query?',
   'Lever 1 (shipping early on credit) pushes up receivables faster than sales. Which Beneish ratio from last session would move, and in which direction? Where is the line between this habit and the misstatement the fraud models look for?',
-  'Look at the vote. Is a flag evidence of manipulation, or a reason to ask questions? What would you want beyond the residual (auditor opinion, related parties, Session 13 red flags)?',
+  'Look at the vote. Is a flag evidence of manipulation, or a reason to ask questions? What would you want beyond the residual (auditor opinion, related parties, the red flags from earlier in the course)?',
   'Limits: cost of goods sold is built from component lines and excludes labour, the lever sizes are ours, FY2023 to FY2025 sits after the Ind AS break, and the sample is only listed firms with complete data. Which of these matters most?'];
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
