@@ -69,7 +69,7 @@ function record_(st) { // readable record, written when results are shown
   var teams = [['Team', 'Name', 'Industry', 'Firm']];
   st.results.forEach(function (r) { teams.push([r.id, "'" + r.name, r.ind, r.firm]); });
   write('Teams', teams);
-  var deals = [['Team', 'Submitted', 'Reported the miss', 'L1 early revenue', 'L2 provisions', 'L3 discounted sales', 'L4 overproduction', 'L5 cut discretionary', 'Profit after plan', 'Hit target', 'Flag: accruals', 'Flag: cash flow', 'Flag: discretionary', 'Flag: production', 'Reversal next year', 'Chance of investigation', 'Investigated', 'Penalty']];
+  var deals = [['Team', 'Submitted', 'Reported the miss', 'L1 early revenue', 'L2 provisions', 'L3 discounted sales', 'L4 overproduction', 'L5 cut discretionary', 'Profit after plan', 'Hit target', 'Flag: accruals', 'Flag: cash flow', 'Flag: discretionary', 'Flag: production', 'Reversal next year', 'Chance of auditor query', 'Auditor query drawn', 'Penalty']];
   st.results.forEach(function (r) { deals.push([r.id, r.submitted ? 'yes' : 'no', r.honest ? 'yes' : '', r.steps.L1, r.steps.L2, r.steps.L3, r.steps.L4, r.steps.L5, r.out.pat, r.hit ? 'yes' : 'no', r.flags[0] ? 'yes' : '', r.flags[1] ? 'yes' : '', r.flags[2] ? 'yes' : '', r.flags[3] ? 'yes' : '', r.out.reversal, r.pLook || 0, r.investigated ? 'yes' : '', r.penalty || 0]); });
   write('Deals', deals);
   var audits = [['Auditor team', 'Audited team', 'Submitted', 'Call', 'Right call', 'Said L1', 'Said L2', 'Said L3', 'Said L4', 'Said L5', 'Truth L1', 'Truth L2', 'Truth L3', 'Truth L4', 'Truth L5', 'Points']];

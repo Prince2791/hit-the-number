@@ -11,7 +11,7 @@ The files in `apps-script/` are the Apps Script project. `Data.gs` (licensed Pro
 
 ## Rules now in the backend
 - Phases: lobby > measure > manage > **audit** > results.
-- Any team that pulls a lever faces a draw: chance per test p = 1/(1+e^(-2(z-1.5))), combined 1-Π(1-p). If drawn, -20 points.
+- Any team that pulls a lever faces a draw: chance per test p = 1/(1+e^(-2(z-1.5))), combined 1-Π(1-p). If drawn (an "auditor query"), -20 points.
 - "Report the miss": no levers, 8 target points, no draw.
 - Audit round: each plan is audited by another team (seeded ring). 2 points per lever called right, 3 for the right overall call (13 max).
 - Maximum score: 72.
