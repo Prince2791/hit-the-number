@@ -16,4 +16,5 @@ The files in `apps-script/` are the Apps Script project. `Data.gs` (licensed Pro
 - Audit round: each plan is audited by another team (seeded ring). 2 points per lever called right, 3 for the right overall call (13 max).
 - The query draw uses the published models (with a 1/A term), refitted per industry; students see the classroom models only, and no z-scores while they plan.
 - Year 2 (simulated): same underlying business; Year 1 levers reverse (HNE.year2). Same target. 10 points for reaching it (half credit for part of the gap), 6 for reporting the miss, and a fresh query draw on the Year 2 figures. Written to a 'Year 2' tab.
+- Track record: Data.gs carries HN_DATA.history, each case firm's real z-scores for FY2020-FY2024 (Prowess, same four models fitted per industry-year). Each of the last 3 years with a flag adds 5 points to the chance of a query (cap 15). In Year 2 the window rolls forward to include the team's Year 1 figures.
 - Maximum score: 82.

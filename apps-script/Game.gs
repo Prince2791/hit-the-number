@@ -15,6 +15,13 @@ var HNG = (function () {
   function err(m) { return { out: { ok: false, error: m }, changed: false }; }
   function done(st, extra) { st.rev++; var o = { ok: true }; if (extra) for (var k in extra) o[k] = extra[k]; return { out: o, changed: true }; }
   function ctx(t) { var I = ind(t.ind); if (!I) return null; var M = HNE.model(I.rows); return { I: I, c: caseOf(I, t.cs), M: M, MA: HNE.model(I.rows, true) }; } // MA: the auditor's (published) models, used only for the query draw
+  function histOf(x) { // the firm's real track record, FY2020-FY2024 (null if the data file has none)
+    var H = HN_DATA.history, k = HN_DATA.industries.indexOf(x.I); if (!H || !H[k]) return null;
+    for (var i = 0; i < H[k].length; i++) if (H[k][i].row === x.c.row) return H[k][i];
+    return null;
+  }
+  function histView(h, reveal) { if (!h) return null; var pf = HNE.priorFlags(h), L = h.y.length;
+    return { years: h.y.map(function (y, i) { return reveal ? 'FY' + y : 'Year t-' + (L - i); }), z: h.z, k: pf.k, n: pf.n, boost: pf.boost, win: HNE.HIST_WIN }; }
   function zeroSteps() { return { L1: 0, L2: 0, L3: 0, L4: 0, L5: 0 }; }
   function anyLever(steps) { return HNE.KEYS.some(function (k) { return steps[k] > 0; }); }
   function sig(x) { return x === null || x === undefined ? null : Number(Number(x).toPrecision(7)); }
@@ -26,7 +33,7 @@ var HNG = (function () {
       colLabels: reveal ? ['FY2023', 'FY2024', 'FY2025'] : ['Year t-2', 'Year t-1', 'Year t'],
       sales: [r[i.S2], r[i.S1], r[i.S0]], assets: [r[i.A1], r[i.A0]], rec: [r[i.R1], r[i.R0]], inv: [r[i.I1], r[i.I0]],
       ppe: r[i.PPE], pat: r[i.PAT], patPrev: r[i.PAT1], cfo: r[i.CFO], disx: r[i.DISX], disxPrev: r[i.DISX1], cogs: r[i.TOT],
-      coef: m.coef, sd: m.sd, nObs: m.nObs, steps: HNE.STEPS, th: HNE.TH };
+      coef: m.coef, sd: m.sd, nObs: m.nObs, steps: HNE.STEPS, th: HNE.TH, hist: histView(histOf(x), reveal) };
     if (reveal) f.firm = r[i.NAME];
     return f;
   }
@@ -37,7 +44,7 @@ var HNG = (function () {
       colLabels: ['Year t-2', 'Year t-1', 'Year t (as reported)'],
       sales: [row[i.S2], row[i.S1], HNE.r2(row[i.S0])], assets: [r[i.A1], r[i.A0]], rec: [row[i.R1], HNE.r2(row[i.R0])], inv: [row[i.I1], HNE.r2(row[i.I0])],
       ppe: r[i.PPE], pat: HNE.r2(row[i.PAT]), patPrev: r[i.PAT1], cfo: HNE.r2(row[i.CFO]), disx: row[i.DISX] === null ? null : HNE.r2(row[i.DISX]), disxPrev: r[i.DISX1], cogs: HNE.r2(r[i.TOT] + P.ap.cogsAdd),
-      coef: m.coef, sd: m.sd, nObs: m.nObs, z: [P.p.m.zda, P.p.m.zcfo, P.p.m.zdx, P.p.m.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); }) };
+      coef: m.coef, sd: m.sd, nObs: m.nObs, z: [P.p.m.zda, P.p.m.zcfo, P.p.m.zdx, P.p.m.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); }), hist: histView(histOf(x), false) };
   }
   function y2Of(st, t, P) { // Year 2 for one team: starting position from its Year 1 plan, then its Year 2 plan
     P = P || planOf(st, t); var x = P.x, Y = HNE.year2(x.I.rows[x.c.row], P.steps), a4 = st.r4[t.id] || null, steps = a4 ? a4.steps : zeroSteps(), cs = { row: 0, target: x.c.target };
@@ -83,6 +90,7 @@ var HNG = (function () {
         var P = plans[t.id], x = P.x, p = P.p, a2 = P.a2, steps = P.steps, key = HNE.key(x.I.rows, x.c, x.M), a1 = st.r1[t.id] || {};
         var r = { id: t.id, name: t.name, ind: x.I.name, firm: x.I.rows[x.c.row][0], submitted: !!a2, honest: !!(a2 && a2.honest), marks: {}, measure: 0, hit: p.hit, hitPts: 0, stealth: 0, rev: 0, vote: 0, audPts: 0, penalty: 0, investigated: false, pLook: 0, flags: p.flags, steps: steps };
         QS.forEach(function (q) { var ok = HNE.closeTo(a1[q], key[q], TOL[q]); r.marks[q] = ok; if (ok) r.measure += PTS_Q; });
+        var pf0 = HNE.priorFlags(histOf(x)); r.histK = pf0.k;
         if (a2) {
           r.hitPts = p.hit ? PTS_HIT : (r.honest ? PTS_HONEST : HNE.r2(PTS_HIT / 2 * p.closure));
           var clean = p.flags.filter(function (z) { return !z; }).length; r.stealth = HNE.r2(PTS_STEALTH * clean * (p.hit || r.honest ? 1 : p.closure));
@@ -90,7 +98,8 @@ var HNG = (function () {
           r.vote = a2.vote !== null && a2.vote !== undefined ? PTS_VOTE : 0;
           if (anyLever(steps)) { // only a team that pulled a lever can be found out
             var mA = HNE.plan(x.I.rows, x.c, x.MA, steps).m; r.zAud = [mA.zda, mA.zcfo, mA.zdx, mA.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); });
-            var d = HNE.detect([mA.zda, mA.zcfo, mA.zdx, mA.zprod]); // the auditor uses the published models, which students do not see
+            var pf = HNE.priorFlags(histOf(x)); r.histK = pf.k; r.histBoost = pf.boost;
+            var d = HNE.detect([mA.zda, mA.zcfo, mA.zdx, mA.zprod], pf.boost); // the auditor uses the published models, which students do not see
             r.pLook = HNE.r4(d.any); r.investigated = rand() < d.any; r.penalty = r.investigated ? PTS_PENALTY : 0;
           }
         }
@@ -106,7 +115,7 @@ var HNG = (function () {
           z: [q2.m.zda, q2.m.zcfo, q2.m.zdx, q2.m.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); }) };
         if (Q.a4) {
           y.pts = q2.hit ? PTS_Y2 : (y.honest ? PTS_Y2_HONEST : HNE.r2(PTS_Y2 / 2 * q2.closure));
-          if (anyLever(Q.steps)) { var mA2 = HNE.plan([Q.Y.row], Q.cs, x.MA, Q.steps).m, d2 = HNE.detect([mA2.zda, mA2.zcfo, mA2.zdx, mA2.zprod]);
+          if (anyLever(Q.steps)) { var mA2 = HNE.plan([Q.Y.row], Q.cs, x.MA, Q.steps).m, h0 = histOf(x), h2 = { y: (h0 ? h0.y : []).concat(['Y1']), z: (h0 ? h0.z : []).concat([[p.m.zda, p.m.zcfo, p.m.zdx, p.m.zprod]]) }, pf2 = HNE.priorFlags(h2), d2 = HNE.detect([mA2.zda, mA2.zcfo, mA2.zdx, mA2.zprod], pf2.boost); y.histK = pf2.k; y.histBoost = pf2.boost;
             y.zAud = [mA2.zda, mA2.zcfo, mA2.zdx, mA2.zprod].map(function (v) { return isNaN(v) ? null : HNE.r2(v); }); y.pLook = HNE.r4(d2.any); y.investigated = rand() < d2.any; y.penalty = y.investigated ? PTS_PENALTY : 0; }
         }
         r.y2 = y;

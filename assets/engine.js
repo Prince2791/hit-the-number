@@ -90,10 +90,17 @@ var HNE = (function () {
   // Chance that each test opens an investigation: a logistic curve centred on the threshold, so z = 1.5 gives 50%.
   // Signs follow the flags: high accruals, low cash flow, low discretionary spending, high production.
   function chance(zSigned) { return (zSigned === null || zSigned === undefined || isNaN(zSigned)) ? 0 : 1 / (1 + Math.exp(-SLOPE * (zSigned - TH))); }
-  function detect(z) { // z = [zda, zcfo, zdx, zprod]
+  var HIST_WIN = 3, HIST_STEP = 0.05, HIST_CAP = 0.15; // each of the last 3 years with a flag adds 5 points to the chance of a query, up to 15
+  function priorFlags(h) { // h = { y: [...], z: [[zda, zcfo, zdx, zprod] or null, ...] }
+    if (!h || !h.z) return { k: 0, n: 0, boost: 0 };
+    var zs = h.z.slice(-HIST_WIN), k = 0, n = 0;
+    zs.forEach(function (z) { if (!z) return; n++; if (z[0] >= TH || z[1] <= -TH || z[2] <= -TH || z[3] >= TH) k++; });
+    return { k: k, n: n, boost: Math.min(HIST_CAP, HIST_STEP * k) };
+  }
+  function detect(z, boost) { // z = [zda, zcfo, zdx, zprod]; boost = extra chance from the firm's track record
     var ok = function (v) { return v !== null && v !== undefined && !isNaN(v); }, p = [ok(z[0]) ? chance(z[0]) : 0, ok(z[1]) ? chance(-z[1]) : 0, ok(z[2]) ? chance(-z[2]) : 0, ok(z[3]) ? chance(z[3]) : 0], none = 1; // a test that cannot run (e.g. no discretionary spending) adds no risk
     p.forEach(function (x) { none *= 1 - x; });
-    return { p: p, any: 1 - none };
+    return { p: p, any: 1 - none * (1 - (boost || 0)), base: 1 - none, boost: boost || 0 };
   }
   function key(rows, cs, M) { // base measures (no levers) for a case
     var row = rows[cs.row], m = measures(row, M, prodOf(row));
@@ -107,6 +114,6 @@ var HNE = (function () {
   function closeTo(ans, key, tol) { return ans !== null && ans !== undefined && !isNaN(ans) && Math.abs(ans - key) <= tol; }
   function closeRel(ans, key, frac) { if (ans === null || ans === undefined || isNaN(ans)) return false; return key === 0 ? Math.abs(ans) < 0.5 : Math.abs(ans - key) <= Math.abs(key) * frac; }
   return { TAX: TAX, TH: TH, STEPS: STEPS, KEYS: KEYS, REV: REV, SLOPE: SLOPE, idx: { NAME: NAME, S2: S2, S1: S1, S0: S0, A1: A1, A0: A0, R1: R1, R0: R0, I1: I1, I0: I0, PPE: PPE, PAT: PAT, CFO: CFO, DISX: DISX, TOT: TOT, PAT1: PAT1, DISX1: DISX1 },
-    r4: r4, r2: r2, winsor: winsor, fit: fit, model: model, feats: feats, cogsRatio: cogsRatio, prodOf: prodOf, apply: apply, year2: year2, measures: measures, flags: flags, chance: chance, detect: detect, key: key, plan: plan, closeTo: closeTo, closeRel: closeRel };
+    r4: r4, r2: r2, winsor: winsor, fit: fit, model: model, feats: feats, cogsRatio: cogsRatio, prodOf: prodOf, apply: apply, year2: year2, measures: measures, flags: flags, chance: chance, detect: detect, priorFlags: priorFlags, HIST_WIN: HIST_WIN, key: key, plan: plan, closeTo: closeTo, closeRel: closeRel };
 })();
 if (typeof module !== 'undefined') module.exports = HNE;
